@@ -1,10 +1,11 @@
-// Build Jira payload from raw values via Fields facade.
-import { Fields } from '../fields/index.js';
+// Build Jira payload from raw values via enhanced FieldsApi.
+import FieldsApi from '../api/fields.js';
 
 export async function buildPayload({ projectKey, issueType, values, options = {}, client }){
   // First format incoming values (handles caseInsensitive etc.)
-  const formatted = await Fields.formatValues({ values, projectKey, issueType, options, client });
-  const descriptors = formatted.descriptors || await Fields.getAllForIssueType({ projectKey, issueType, client });
+  const fieldsApi = new FieldsApi(client);
+  const formatted = await fieldsApi.formatValues(values, { projectKey, issueType, ...options });
+  const descriptors = formatted.descriptors || await fieldsApi.getAllForIssueType(projectKey, issueType);
 
   // Build quick set of provided field IDs for detection
   const providedIds = new Set(Object.keys(formatted.fields));

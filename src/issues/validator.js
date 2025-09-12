@@ -1,5 +1,4 @@
 // Payload validation (structure + required fields presence).
-import { Fields } from '../fields/index.js';
 
 export async function validatePayload({ payload }){
   const errors = [];

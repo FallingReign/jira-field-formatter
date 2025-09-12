@@ -1,10 +1,14 @@
 /**
- * Examples of using the Jira Field Formatter library
+ * Examples of using the Jira Field Formatter library - Enhanced API Pattern
  */
 
-import { Fields, Issues } from '../index.js';
+import { FieldsApi, IssuesApi } from '../index.js';
 
-console.log('🚀 Jira Field Formatter (Facade) Examples\n');
+console.log('🚀 Jira Field Formatter (Enhanced API) Examples\n');
+
+// Create API instances
+const fieldsApi = new FieldsApi();
+const issuesApi = new IssuesApi();
 
 // Mock minimal schema set to avoid real network calls
 const mockDescriptors = [
@@ -16,27 +20,37 @@ const mockDescriptors = [
 
 const mockClient = { get: async () => ({ ok: true, json: async () => ({ values: mockDescriptors }) }) };
 
-console.log('📝 Single Field (Fields.formatValue):');
+console.log('📝 Single Field Formatting (FieldsApi.formatValue):');
 // Use a numeric issue type ID (e.g., 10200) to bypass issue type name resolution network calls
 const ISSUE_TYPE_ID = '10200';
-console.log('Issue Type (mocked unknown -> error):', await Fields.formatValue({ fieldNameOrId: 'Issue Type', value: 'Bug', projectKey: 'DEMO', issueType: ISSUE_TYPE_ID, client: mockClient }));
-console.log('Priority:', await Fields.formatValue({ fieldNameOrId: 'Priority', value: 'High', projectKey: 'DEMO', issueType: ISSUE_TYPE_ID, client: mockClient }));
-console.log('Due Date (Excel 45290):', await Fields.formatValue({ fieldNameOrId: 'Due Date', value: 45290, projectKey: 'DEMO', issueType: ISSUE_TYPE_ID, client: mockClient }));
+console.log('Issue Type (mocked unknown -> error):', await fieldsApi.formatValue('Issue Type', 'Bug', 'DEMO', ISSUE_TYPE_ID, false, mockClient));
+console.log('Priority:', await fieldsApi.formatValue('Priority', 'High', 'DEMO', ISSUE_TYPE_ID, false, mockClient));
+console.log('Due Date (Excel 45290):', await fieldsApi.formatValue('Due Date', 45290, 'DEMO', ISSUE_TYPE_ID, false, mockClient));
 console.log();
 
-// Bulk formatting using Fields facade
-console.log('📦 Bulk Formatting (Fields.formatValues):');
+// Bulk formatting using enhanced FieldsApi
+console.log('📦 Bulk Formatting (FieldsApi.formatValues):');
 const raw = { Summary: '  Title  ', Labels: 'one,two', Priority: 'High', Unknown: 'x' };
-const formatted = await Fields.formatValues({ values: raw, projectKey: 'DEMO', issueType: ISSUE_TYPE_ID, client: mockClient, options: { omitEmpty: true } });
+const formatted = await fieldsApi.formatValues(raw, 'DEMO', ISSUE_TYPE_ID, { omitEmpty: true }, mockClient);
 console.log('Formatted fields:', formatted.fields);
 console.log('Unknown fields:', formatted.unknown);
 console.log();
 
-// Build an issue payload using Issues facade
-console.log('🧠 Issue Payload (Issues.buildPayload):');
-const payloadResult = await Issues.buildPayload({ projectKey: 'DEMO', issueType: ISSUE_TYPE_ID, values: raw, options: { omitEmpty: true }, client: mockClient });
+// Build an issue payload using enhanced IssuesApi
+console.log('🧠 Issue Payload (IssuesApi.buildPayload):');
+const payloadResult = await issuesApi.buildPayload('DEMO', ISSUE_TYPE_ID, raw, { omitEmpty: true }, mockClient);
 console.log('Payload:', payloadResult.payload);
 console.log('Diagnostics:', payloadResult.diagnostics);
 console.log();
 
-console.log('\n✅ Facade examples completed!');
+// Example of issue type resolution (key user need)
+console.log('🔍 Issue Type Resolution (FieldsApi.resolveIssueTypeId):');
+try {
+  const resolvedId = await fieldsApi.resolveIssueTypeId('Bug', 'DEMO');
+  console.log('Resolved "Bug" to ID:', resolvedId);
+} catch (error) {
+  console.log('Resolution failed (expected with mock):', error.message);
+}
+console.log();
+
+console.log('\n✅ Enhanced API examples completed!');

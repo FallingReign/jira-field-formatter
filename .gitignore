@@ -34,6 +34,8 @@ Thumbs.db
 # IDE files
 .vscode/
 .github/
+.ai/
+.clinerules/
 
 # Temporary files
 .tmp/
