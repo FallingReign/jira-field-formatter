@@ -1,23 +1,16 @@
 // Enhanced Users API - combines raw API + user management functionality
 import JiraApiClient from './client.js';
+import CacheManager from '../core/cache/CacheManager.js';
 
 class UsersApi {
-  constructor() {
+  constructor({ cacheOptions } = {}) {
     this.client = new JiraApiClient();
-    // Cache for user lookups: username -> user object
-    this.userCache = new Map();
-    this.cacheTimestamp = new Map();
-    this.cacheTTL = 10 * 60 * 1000; // 10 minutes
+    this._cache = new CacheManager(cacheOptions || { maxSize: 1000, defaultTTL: 0 });
   }
 
-  /**
-   * Check if user cache is valid for a username
-   * @private
-   */
-  _isCacheValid(username) {
-    const timestamp = this.cacheTimestamp.get(username);
-    if (!timestamp) return false;
-    return (Date.now() - timestamp) < this.cacheTTL;
+  // Internal helper to compute cache key
+  _key(username) {
+    return `user:${username}`;
   }
 
   /**
@@ -29,9 +22,9 @@ class UsersApi {
   async findUser(username, logger = console) {
     if (!username) return null;
 
-    // Check cache first
-    if (this._isCacheValid(username)) {
-      const cached = this.userCache.get(username);
+    const cacheKey = this._key(username);
+    if (this._cache.has(cacheKey)) {
+      const cached = this._cache.get(cacheKey);
       return cached ? cached.name : null;
     }
 
@@ -46,11 +39,8 @@ class UsersApi {
 
       const users = await response.json();
       const user = users && users.length > 0 ? users[0] : null;
-      
       // Cache the result
-      this.userCache.set(username, user);
-      this.cacheTimestamp.set(username, Date.now());
-      
+      this._cache.set(cacheKey, user);
       return user ? user.name : null;
     } catch (error) {
       logger.error('Error finding user:', error);
@@ -69,9 +59,9 @@ class UsersApi {
   async get(username, logger = console) {
     if (!username) return null;
 
-    // Check cache first
-    if (this._isCacheValid(username)) {
-      return this.userCache.get(username);
+    const cacheKey = this._key(username);
+    if (this._cache.has(cacheKey)) {
+      return this._cache.get(cacheKey);
     }
 
     try {
@@ -85,11 +75,7 @@ class UsersApi {
 
       const users = await response.json();
       const user = users && users.length > 0 ? users[0] : null;
-      
-      // Cache the result
-      this.userCache.set(username, user);
-      this.cacheTimestamp.set(username, Date.now());
-      
+      this._cache.set(cacheKey, user);
       return user;
     } catch (error) {
       logger.error('Error getting user:', error);
@@ -99,30 +85,18 @@ class UsersApi {
 
   /**
    * Search for users matching a query
-   * @param {string} query - Search query
-   * @param {Object} options - Search options
-   * @param {Object} logger - Logging utility
-   * @returns {Promise<Array>} Array of user objects
    */
   async search(query, options = {}, logger = console) {
     if (!query) return [];
-
     const { maxResults = 50, includeInactive = false } = options;
-    
     try {
       let endpoint = `user/search?query=${encodeURIComponent(query)}&maxResults=${maxResults}`;
-      if (includeInactive) {
-        endpoint += '&includeInactive=true';
-      }
-
+      if (includeInactive) endpoint += '&includeInactive=true';
       const response = await this.client.get(endpoint);
-
       if (!response.ok) {
-        const errorText = await response.text();
-        logger.error('User search response:', errorText);
+        logger.error('User search response:', await response.text());
         return [];
       }
-
       const users = await response.json();
       return Array.isArray(users) ? users : [];
     } catch (error) {
@@ -131,37 +105,20 @@ class UsersApi {
     }
   }
 
-  /**
-   * Check if a user exists in Jira
-   * @param {string} username - Username to check
-   * @param {Object} logger - Logging utility
-   * @returns {Promise<boolean>} True if user exists
-   */
   async exists(username, logger = console) {
     const user = await this.findUser(username, logger);
     return user !== null;
   }
 
-  /**
-   * Get user by email address
-   * @param {string} email - Email address to search
-   * @param {Object} logger - Logging utility
-   * @returns {Promise<Object|null>} User object or null
-   */
   async getByEmail(email, logger = console) {
     if (!email) return null;
-
     try {
       const response = await this.client.get(`user/search?query=${encodeURIComponent(email)}`);
-
       if (!response.ok) {
-        const errorText = await response.text();
-        logger.error('User search by email response:', errorText);
+        logger.error('User search by email response:', await response.text());
         return null;
       }
-
       const users = await response.json();
-      // Find user with matching email
       const user = users && users.find(u => u.emailAddress === email);
       return user || null;
     } catch (error) {
@@ -170,34 +127,20 @@ class UsersApi {
     }
   }
 
-  /**
-   * Batch lookup multiple users
-   * @param {Array<string>} usernames - Array of usernames to lookup
-   * @param {Object} logger - Logging utility
-   * @returns {Promise<Object>} Object with found and missing arrays
-   */
   async findMany(usernames, logger = console) {
     const found = [];
     const missing = [];
-
     for (const username of usernames) {
       const user = await this.get(username, logger);
-      if (user) {
-        found.push(user);
-      } else {
-        missing.push(username);
-      }
+      if (user) found.push(user); else missing.push(username);
     }
-
     return { found, missing };
   }
 
-  /**
-   * Clear user cache
-   */
   clearCache() {
-    this.userCache.clear();
-    this.cacheTimestamp.clear();
+    if (this._cache && typeof this._cache.clear === 'function') {
+      this._cache.clear();
+    }
   }
 }
 
